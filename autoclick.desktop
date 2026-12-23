@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Autoclick
+GenericName=Autoclicker
+Comment=Autoclicker that lives in the bar until you quit it
+Exec=autoclick open
+Icon=input-mouse
+Terminal=false
+Categories=Utility;
+Keywords=click;clicker;autoclicker;mouse;

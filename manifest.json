@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "armable.autoclick",
+  "name": "Autoclick",
+  "version": "1.0.0",
+  "author": "armable",
+  "description": "Autoclicker with interval, button, delay and count, driven by the autoclick Rust daemon",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": {
+    "displayName": "Autoclick",
+    "description": "Start and stop an autoclicker from the bar",
+    "category": "Tools",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "title": "Autoclicker",
+  "status.idle": "Stopped",
+  "status.waiting": "Starting in a moment, move your pointer into place",
+  "status.clicking": {
+    "one": "Clicking: %1 click",
+    "other": "Clicking: %1 clicks"
+  },
+  "status.last": {
+    "one": "Stopped after %1 click",
+    "other": "Stopped after %1 clicks"
+  },
+  "status.error": "Error: %1",
+  "interval": "Interval (ms)",
+  "delay": "Start delay (s)",
+  "count": "Clicks (0 = until stopped)",
+  "button": "Mouse button",
+  "button.left": "Left",
+  "button.middle": "Middle",
+  "button.right": "Right",
+  "start": "Start",
+  "stop": "Stop",
+  "cps": "≈ %1 clicks per second",
+  "tooltip.idle": "Autoclick: left click for settings, right click to start",
+  "tooltip.running": "Autoclicker running: right click to stop",
+  "hotkey": "Start/stop hotkey",
+  "hotkey.placeholder": "e.g. SUPER + ALT + C, or none",
+  "hotkey.help": "Type a combo and press Enter. The same combo with Shift launches Autoclick.",
+  "hotkey.none": "No hotkey set",
+  "hotkey.replaces": "Now %1 (replaces %2)",
+  "hotkey.saved": "Now %1",
+  "hotkey.removed": "Hotkey removed",
+  "hotkey.error": "%1",
+  "quit": "Quit",
+  "quit.tooltip": "Stop clicking and take Autoclick off the bar until you launch it again",
+  "setup.status": "One more step to finish installing",
+  "setup.statusUpdate": "Updated: rebuild the clicker to finish",
+  "setup.body": "Opens a terminal that builds Autoclick's clicker (Rust) and sets up its hotkey and app launcher entry. It may ask for your password.",
+  "setup.install": "Finish install",
+  "setup.update": "Update",
+  "tooltip.setup": "Autoclick: click to finish installing"
+}
