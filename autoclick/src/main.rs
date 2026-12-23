@@ -221,8 +221,13 @@ fn try_lock() -> io::Result<Option<File>> {
     }
 }
 
-/// The pid of the process that holds the run lock, as the kernel reports it.
+/// The pid of the process that holds the run lock, as the kernel reports it:
+/// a current clicker's POSIX lock, or the flock a clicker from 1.0.0 holds.
 fn lock_holder() -> Option<libc::pid_t> {
+    posix_holder().or_else(legacy_holder)
+}
+
+fn posix_holder() -> Option<libc::pid_t> {
     let f = open_lock().ok()?;
     let mut fl = whole_file_lock();
     if unsafe { libc::fcntl(f.as_raw_fd(), libc::F_GETLK, &mut fl) } != 0 {
@@ -233,6 +238,25 @@ fn lock_holder() -> Option<libc::pid_t> {
 
 fn is_running() -> bool {
     lock_holder().is_some()
+}
+
+/// Migration guard. Autoclick 1.0.0 held its run lock with flock(2), which on
+/// Linux is independent of POSIX record locks, so F_GETLK can't see it. The
+/// kernel still lists every flock in /proc/locks with the holder's pid and the
+/// locked file's device and inode; match ours there. Only stat()s the lock
+/// file: opening and closing it here would drop a POSIX lock this process holds.
+fn legacy_holder() -> Option<libc::pid_t> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = fs::metadata(runtime_dir().join("lock")).ok()?;
+    let (major, minor) = (libc::major(meta.dev()), libc::minor(meta.dev()));
+    let ours = format!("{major:02x}:{minor:02x}:{}", meta.ino());
+    let locks = fs::read_to_string("/proc/locks").ok()?;
+    locks.lines().find_map(|line| {
+        // "1: FLOCK  ADVISORY  WRITE 1234 00:1f:7140455 0 EOF"
+        let f: Vec<&str> = line.split_whitespace().collect();
+        let (kind, pid, file) = (*f.get(1)?, *f.get(4)?, *f.get(5)?);
+        (kind == "FLOCK" && file == ours).then(|| pid.parse::<libc::pid_t>().ok()).flatten().filter(|p| *p > 1)
+    })
 }
 
 // --------------------------------------------------------------- runner ----
@@ -252,6 +276,11 @@ fn sleep_until(deadline: Instant) {
 
 fn run(config: Config) -> ExitCode {
     let _lock = match try_lock() {
+        // A clicker from 1.0.0 doesn't show up as a POSIX lock; don't click alongside it.
+        Ok(Some(_)) if legacy_holder().is_some() => {
+            eprintln!("autoclick: an older clicker is still running; stop it first (autoclick stop)");
+            return ExitCode::from(2);
+        }
         Ok(Some(f)) => f,
         Ok(None) => {
             eprintln!("autoclick: already running");

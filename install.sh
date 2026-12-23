@@ -26,8 +26,13 @@ fi
 step "Building the clicker…"
 export CARGO_TARGET_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/autoclick/target"
 cargo build --release --locked --manifest-path "$here/autoclick/Cargo.toml"
-# A clicker started by the old binary is stopped by the old binary.
-[ -x "$bin" ] && "$bin" stop >/dev/null 2>&1 || true
+# Never replace the clicker while one is clicking. The new build stops a worker
+# from any version (1.0.0 held a different kind of lock); if one survives,
+# stop here and leave the old binary in place.
+if ! "$CARGO_TARGET_DIR/release/autoclick" stop >/dev/null 2>&1; then
+  echo "A running clicker didn't stop, so the clicker wasn't replaced. Stop it and run this again."
+  exit 1
+fi
 install -Dm755 "$CARGO_TARGET_DIR/release/autoclick" "$bin"
 
 # --- Developing from a checkout outside the plugins folder: sync the widget ----
