@@ -70,18 +70,13 @@ BarWidget {
   readonly property int clicks: clampInt(clicker.clicks || 0, 0, Number.MAX_SAFE_INTEGER)
   readonly property string errorText: typeof clicker.error === "string" ? clicker.error.slice(0, 200) : ""
 
-  // ---- install state: is ~/.local/bin/autoclick built from this version? ----
-  // `omarchy plugin add` (and `update`) only fetch this folder; the clicker is
-  // built by install.sh, which the card's Finish install / Update button runs.
+  // ---- install state: is ~/.local/bin/autoclick there? ----
+  // `omarchy plugin add` only fetches this folder; the clicker is built by
+  // install.sh, which the card's Finish install button runs.
   readonly property string pluginDir: decodeURIComponent(Qt.resolvedUrl(".").toString().replace(/^file:\/\//, "")).replace(/\/$/, "")
-  Commons.WatchedFile { id: manifestFile; path: root.pluginDir + "/manifest.json" }
-  readonly property string manifestVersion: {
-    try { return String(JSON.parse(manifestFile.text || "{}").version || "") } catch (e) { return "" }
-  }
   property string installedVersion: ""
   property bool setupChecked: false
-  readonly property bool needsSetup: setupChecked && manifestVersion !== "" && installedVersion !== manifestVersion
-  readonly property bool isUpdate: installedVersion !== ""
+  readonly property bool needsSetup: setupChecked && installedVersion === ""
 
   Process {
     id: versionProc
@@ -130,6 +125,8 @@ BarWidget {
   }
 
   property bool popupOpen: false
+  // A pending "press Enter again" doesn't outlive the card it was shown on.
+  onPopupOpenChanged: if (!popupOpen) { pendingHotkey = ""; hotkeyMessage = ""; hotkeyFailed = false }
   function close() { popupOpen = false }
 
   // Clears a state file left behind by a clicker that was killed outright,
@@ -350,7 +347,7 @@ BarWidget {
             width: parent.width
             opacity: 0.75
             font.pixelSize: Style.font.bodySmall
-            text: root.needsSetup ? (root.isUpdate ? strings.t("setup.statusUpdate") : strings.t("setup.status"))
+            text: root.needsSetup ? strings.t("setup.status")
               : root.errorText !== "" ? strings.t("status.error").arg(root.errorText)
               : root.phase === "waiting" ? strings.t("status.waiting")
               : root.phase === "clicking" ? strings.tn("status.clicking", root.clicks).arg(Commons.I18n.formatNumber(root.clicks))
@@ -360,7 +357,7 @@ BarWidget {
         }
       }
 
-      // Shown until install.sh has built a clicker matching this version.
+      // Shown until install.sh has built the clicker.
       Column {
         visible: root.needsSetup
         width: parent.width
@@ -376,7 +373,7 @@ BarWidget {
           width: parent.width
           bordered: true
           foreground: Commons.Color.popups.text
-          text: root.isUpdate ? strings.t("setup.update") : strings.t("setup.install")
+          text: strings.t("setup.install")
           onClicked: root.finishInstall()
         }
       }

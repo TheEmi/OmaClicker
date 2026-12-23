@@ -44,14 +44,6 @@ autoclick open | quit
 autoclick bind [--force] ["SUPER + ALT + C" | none | default]
 ```
 
-## Update
-
-```bash
-omarchy plugin update armable.autoclick
-```
-
-Then click the dimmed icon and choose **Update** to rebuild the clicker.
-
 ## Uninstall
 
 ```bash

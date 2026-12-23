@@ -6,7 +6,7 @@
 #   ~/.local/share/applications/autoclick.desktop the app launcher entry
 #   ~/.local/share/icons/.../autoclick.svg        its icon, redrawn per theme
 #   ~/.config/omarchy/hooks/theme-set.d/50-autoclick-icon
-# The widget's "Finish install" button runs this. Safe to run again (updates).
+# The widget's "Finish install" button runs this. Safe to run again.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 id="armable.autoclick"

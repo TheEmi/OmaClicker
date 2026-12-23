@@ -35,9 +35,7 @@
   "quit": "Quit",
   "quit.tooltip": "Stop clicking and take Autoclick off the bar until you launch it again",
   "setup.status": "One more step to finish installing",
-  "setup.statusUpdate": "Updated: rebuild the clicker to finish",
   "setup.body": "Opens a terminal that builds Autoclick's clicker (Rust) and sets up its hotkey and app launcher entry. It may ask for your password.",
   "setup.install": "Finish install",
-  "setup.update": "Update",
   "tooltip.setup": "Autoclick: click to finish installing"
 }
