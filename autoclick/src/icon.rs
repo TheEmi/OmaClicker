@@ -120,8 +120,7 @@ pub fn command(args: &[String]) -> ExitCode {
         return ExitCode::SUCCESS; // unchanged: don't touch it
     }
     let _ = fs::create_dir_all(path.parent().unwrap());
-    let tmp = path.with_extension("svg.tmp");
-    match fs::write(&tmp, content).and_then(|_| fs::rename(&tmp, &path)) {
+    match crate::fsutil::atomic_write(&path, content.as_bytes(), 0o644) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("autoclick: cannot write {}: {e}", path.display());

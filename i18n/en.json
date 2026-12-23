@@ -28,6 +28,7 @@
   "hotkey.help": "Type a combo and press Enter. The same combo with Shift launches Autoclick.",
   "hotkey.none": "No hotkey set",
   "hotkey.replaces": "Now %1 (replaces %2)",
+  "hotkey.conflict": "%1 is already used by %2. Press Enter again to replace it.",
   "hotkey.saved": "Now %1",
   "hotkey.removed": "Hotkey removed",
   "hotkey.error": "%1",

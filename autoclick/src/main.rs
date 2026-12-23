@@ -1,16 +1,20 @@
 //! autoclick: a Wayland-friendly autoclicker.
 //!
-//! One clicker runs at a time. It holds an flock on
+//! One clicker runs at a time. It holds a write lock (fcntl) on
 //! $XDG_RUNTIME_DIR/autoclick/lock while it runs and publishes what it is doing
 //! to $XDG_RUNTIME_DIR/autoclick/state.json, which the Quickshell widget watches.
+//! `stop` asks the kernel which process holds that lock and signals exactly it,
+//! never a pid read from a file.
 
 mod bind;
+mod fsutil;
 mod icon;
 mod uinput;
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
-use std::os::fd::AsRawFd;
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command, ExitCode, Stdio};
@@ -29,9 +33,11 @@ USAGE:
   autoclick stop               stop the running clicker
   autoclick status             print the state as JSON
   autoclick run    [OPTIONS]   click in the foreground (Ctrl+C stops)
-  autoclick bind [<hotkey>]    show or set the start/stop hotkey,
+  autoclick bind [--force] [<hotkey>]
+                               show or set the start/stop hotkey,
                                e.g. \"SUPER + ALT + C\", or \"none\" to remove it
-                               (the same combo + SHIFT launches the app)
+                               (the same combo + SHIFT launches the app); a combo
+                               that's already in use needs --force to take over
   autoclick open               launch the app: icon on the bar, settings card open
   autoclick quit               stop clicking and take the icon off the bar
   autoclick icon [--size <px>] redraw the launcher icon, pixel-snapped at <px>
@@ -105,15 +111,18 @@ impl Config {
 // ---------------------------------------------------------------- state ----
 
 fn runtime_dir() -> PathBuf {
-    // Never a /tmp fallback: the state file names the pid `stop` signals, and a
-    // shared directory would let another user plant one.
+    // Never a shared /tmp fallback: the lock and state must be this user's alone.
     let Some(base) = std::env::var_os("XDG_RUNTIME_DIR").filter(|v| !v.is_empty()) else {
         eprintln!("autoclick: XDG_RUNTIME_DIR is not set; run it from your desktop session");
         std::process::exit(1);
     };
-    let dir = PathBuf::from(base).join("autoclick");
-    let _ = fs::create_dir_all(&dir);
-    dir
+    match fsutil::private_dir(PathBuf::from(base).join("autoclick")) {
+        Ok(dir) => dir,
+        Err(e) => {
+            eprintln!("autoclick: {e}");
+            std::process::exit(1);
+        }
+    }
 }
 
 fn state_path() -> PathBuf {
@@ -160,11 +169,7 @@ impl State<'_> {
             json_str(self.error),
         );
         // Write-then-rename so a reader never sees half a file.
-        let path = state_path();
-        let tmp = path.with_extension("json.tmp");
-        if fs::write(&tmp, json).is_ok() {
-            let _ = fs::rename(&tmp, &path);
-        }
+        let _ = fsutil::atomic_write(&state_path(), json.as_bytes(), 0o600);
     }
 }
 
@@ -183,18 +188,51 @@ fn state_field<'a>(json: &'a str, key: &str) -> Option<&'a str> {
 // ----------------------------------------------------------------- lock ----
 
 fn open_lock() -> io::Result<File> {
-    OpenOptions::new().create(true).truncate(false).write(true).open(runtime_dir().join("lock"))
+    OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(runtime_dir().join("lock"))
 }
 
-/// Take the run lock, or None if another clicker holds it.
+/// A write lock over the whole file.
+fn whole_file_lock() -> libc::flock {
+    let mut fl: libc::flock = unsafe { std::mem::zeroed() };
+    fl.l_type = libc::F_WRLCK as _;
+    fl.l_whence = libc::SEEK_SET as _;
+    fl
+}
+
+/// Take the run lock, or None if another clicker holds it. A POSIX record lock,
+/// so the kernel can tell others which process holds it.
 fn try_lock() -> io::Result<Option<File>> {
     let f = open_lock()?;
-    let r = unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
-    Ok(if r == 0 { Some(f) } else { None })
+    let mut fl = whole_file_lock();
+    if unsafe { libc::fcntl(f.as_raw_fd(), libc::F_SETLK, &mut fl) } == 0 {
+        return Ok(Some(f));
+    }
+    let e = io::Error::last_os_error();
+    match e.raw_os_error() {
+        Some(libc::EACCES) | Some(libc::EAGAIN) => Ok(None),
+        _ => Err(e),
+    }
+}
+
+/// The pid of the process that holds the run lock, as the kernel reports it.
+fn lock_holder() -> Option<libc::pid_t> {
+    let f = open_lock().ok()?;
+    let mut fl = whole_file_lock();
+    if unsafe { libc::fcntl(f.as_raw_fd(), libc::F_GETLK, &mut fl) } != 0 {
+        return None;
+    }
+    (fl.l_type != libc::F_UNLCK as libc::c_short && fl.l_pid > 1).then_some(fl.l_pid)
 }
 
 fn is_running() -> bool {
-    matches!(try_lock(), Ok(None))
+    lock_holder().is_some()
 }
 
 // --------------------------------------------------------------- runner ----
@@ -341,38 +379,66 @@ fn start(config: Config) -> ExitCode {
     ExitCode::FAILURE
 }
 
-fn running_pid() -> Option<libc::pid_t> {
-    if !is_running() {
-        return None;
+/// A pidfd for the clicker that holds the lock. The holder is looked up again
+/// after the pidfd is open, so the pidfd can't belong to a process that took
+/// over a recycled pid in between; signals sent through it go to that process
+/// or nowhere.
+fn clicker_pidfd() -> Option<(libc::pid_t, OwnedFd)> {
+    for _ in 0..3 {
+        let pid = lock_holder()?;
+        let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) };
+        if fd < 0 {
+            continue; // it just exited; look again
+        }
+        let fd = unsafe { OwnedFd::from_raw_fd(fd as libc::c_int) };
+        if lock_holder() == Some(pid) {
+            return Some((pid, fd));
+        }
     }
-    let state = read_state();
-    state_field(&state, "pid")?.parse::<libc::pid_t>().ok().filter(|p| *p > 1)
+    None
+}
+
+fn send(fd: &OwnedFd, sig: libc::c_int) {
+    unsafe {
+        libc::syscall(libc::SYS_pidfd_send_signal, fd.as_raw_fd(), sig, std::ptr::null::<libc::siginfo_t>(), 0);
+    }
+}
+
+fn wait_stopped(within: Duration) -> bool {
+    let deadline = Instant::now() + within;
+    while Instant::now() < deadline {
+        if !is_running() {
+            return true;
+        }
+        sleep(Duration::from_millis(20));
+    }
+    !is_running()
 }
 
 fn stop() -> ExitCode {
-    let Some(pid) = running_pid() else {
+    let Some((pid, fd)) = clicker_pidfd() else {
+        if is_running() {
+            eprintln!("autoclick: cannot reach the running clicker");
+            return ExitCode::FAILURE;
+        }
         println!("autoclick: not running");
         repair_state();
         return ExitCode::SUCCESS;
     };
-    unsafe {
-        libc::kill(pid, libc::SIGTERM);
-    }
-    let deadline = Instant::now() + Duration::from_secs(2);
-    while Instant::now() < deadline {
-        if !is_running() {
-            println!("autoclick: stopped");
-            return ExitCode::SUCCESS;
-        }
-        sleep(Duration::from_millis(20));
+    send(&fd, libc::SIGTERM);
+    if wait_stopped(Duration::from_secs(2)) {
+        println!("autoclick: stopped");
+        repair_state();
+        return ExitCode::SUCCESS;
     }
     eprintln!("autoclick: clicker did not stop, sending SIGKILL");
-    unsafe {
-        libc::kill(pid, libc::SIGKILL);
+    send(&fd, libc::SIGKILL);
+    if wait_stopped(Duration::from_secs(1)) {
+        repair_state();
+        return ExitCode::SUCCESS;
     }
-    sleep(Duration::from_millis(100));
-    repair_state();
-    ExitCode::SUCCESS
+    eprintln!("autoclick: clicker (pid {pid}) is still running");
+    ExitCode::FAILURE
 }
 
 /// If the state file says running but nothing holds the lock (the clicker was
@@ -404,11 +470,7 @@ fn app_path() -> PathBuf {
 }
 
 fn write_app(open: bool) {
-    let path = app_path();
-    let tmp = path.with_extension("json.tmp");
-    if fs::write(&tmp, format!("{{\"open\":{open}}}\n")).is_ok() {
-        let _ = fs::rename(&tmp, &path);
-    }
+    let _ = fsutil::atomic_write(&app_path(), format!("{{\"open\":{open}}}\n").as_bytes(), 0o600);
 }
 
 fn app_open() -> ExitCode {
@@ -456,10 +518,7 @@ fn main() -> ExitCode {
         "open" => app_open(),
         "icon" => icon::command(rest),
         "quit" => app_quit(),
-        "bind" => {
-            let combo = rest.join(" ");
-            bind::command(if rest.is_empty() { None } else { Some(combo.as_str()) })
-        }
+        "bind" => bind::command(rest),
         "status" => status(),
         "-V" | "--version" | "version" => {
             println!("autoclick {}", env!("CARGO_PKG_VERSION"));

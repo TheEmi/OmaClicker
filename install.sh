@@ -26,6 +26,8 @@ fi
 step "Building the clicker…"
 export CARGO_TARGET_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/autoclick/target"
 cargo build --release --locked --manifest-path "$here/autoclick/Cargo.toml"
+# A clicker started by the old binary is stopped by the old binary.
+[ -x "$bin" ] && "$bin" stop >/dev/null 2>&1 || true
 install -Dm755 "$CARGO_TARGET_DIR/release/autoclick" "$bin"
 
 # --- Developing from a checkout outside the plugins folder: sync the widget ----
@@ -39,12 +41,31 @@ fi
 # --- Access to /dev/uinput -----------------------------------------------------
 # The clicker is a virtual mouse, made through /dev/uinput. Steam's udev rule
 # already grants it to the logged-in user; without that, add the same rule.
+# The rule file carries a marker line. A file that isn't exactly Autoclick's is
+# never replaced here or removed by uninstall.sh.
+rule_file=/etc/udev/rules.d/60-autoclick-uinput.rules
+rule_marker='# Added by Autoclick (armable.autoclick); uninstall.sh removes it.'
+rule='KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"'
+# Ours only if it is exactly what Autoclick writes (or what older versions wrote).
+rule_is_ours() {
+  [ -f "$rule_file" ] && [ ! -L "$rule_file" ] &&
+    { [ "$(cat "$rule_file")" = "$rule_marker"$'\n'"$rule" ] || [ "$(cat "$rule_file")" = "$rule" ]; }
+}
 if [ ! -w /dev/uinput ]; then
   step "Your user can't create a virtual mouse yet (/dev/uinput)."
-  echo "Adding a udev rule that gives the logged-in user access, like Steam's controller support does."
-  echo "This needs your password once."
-  echo 'KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"' |
-    sudo tee /etc/udev/rules.d/60-autoclick-uinput.rules >/dev/null
+  if [ -e "$rule_file" ] || [ -L "$rule_file" ]; then
+    if rule_is_ours; then
+      echo "Autoclick's udev rule is already there; reloading it (needs your password)."
+    else
+      echo "$rule_file exists but wasn't written by Autoclick, so it's left alone."
+      echo "Give your user access to /dev/uinput yourself, or move that file and run this again."
+      exit 1
+    fi
+  else
+    echo "Adding a udev rule that gives the logged-in user access, like Steam's controller support does."
+    echo "This needs your password once."
+  fi
+  printf '%s\n%s\n' "$rule_marker" "$rule" | sudo install -m644 /dev/stdin "$rule_file"
   sudo modprobe uinput || true
   sudo udevadm control --reload
   sudo udevadm trigger --name-match=uinput || sudo udevadm trigger
@@ -61,7 +82,15 @@ if [ -f "$hypr" ] && ! grep -q 'hypr.autoclick' "$hypr"; then
   printf '\n-- Autoclick start/stop hotkey (managed by `autoclick bind`).\npcall(require, "hypr.autoclick")\n' >> "$hypr"
 fi
 if [ ! -f "$HOME/.config/hypr/autoclick.lua" ]; then
-  "$bin" bind default >/dev/null || true
+  # Never take over a shortcut without asking.
+  if ! "$bin" bind default; then
+    if [ -t 0 ] && read -rp "Replace it with Autoclick's start/stop? [y/N] " answer && [[ $answer == [yY]* ]]; then
+      "$bin" bind --force default
+    else
+      "$bin" bind none >/dev/null
+      echo "No hotkey set. Pick a free one in the Autoclick card."
+    fi
+  fi
 fi
 echo "Start/stop: $("$bin" bind)   (change it in the Autoclick card, or: autoclick bind \"SUPER + F8\")"
 

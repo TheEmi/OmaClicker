@@ -127,10 +127,7 @@ fn write_lua(hotkey: Option<&Hotkey>) -> std::io::Result<()> {
         }
         None => lua.push_str("-- hotkey: \n"),
     }
-    let path = lua_path();
-    let tmp = path.with_extension("lua.tmp");
-    fs::write(&tmp, lua)?;
-    fs::rename(&tmp, &path)
+    crate::fsutil::atomic_write(&lua_path(), lua.as_bytes(), 0o644)
 }
 
 fn hypr_loads_us() -> bool {
@@ -147,7 +144,14 @@ fn reload_hyprland() -> Result<(), String> {
     if errors.is_empty() || errors == "no errors" { Ok(()) } else { Err(errors) }
 }
 
-pub fn command(arg: Option<&str>) -> ExitCode {
+/// Exit code when the hotkey is taken and `--force` wasn't given.
+pub const EXIT_CONFLICT: u8 = 3;
+
+/// `autoclick bind [--force] [<hotkey>]`
+pub fn command(args: &[String]) -> ExitCode {
+    let force = args.iter().any(|a| a == "-f" || a == "--force");
+    let combo = args.iter().filter(|a| *a != "-f" && *a != "--force").cloned().collect::<Vec<_>>().join(" ");
+    let arg = if args.iter().all(|a| a == "-f" || a == "--force") { None } else { Some(combo.as_str()) };
     let Some(arg) = arg else {
         println!("{}", current().unwrap_or_else(|| "none".into()));
         return ExitCode::SUCCESS;
@@ -169,6 +173,14 @@ pub fn command(arg: Option<&str>) -> ExitCode {
     let mut replaced = hotkey.as_ref().map(conflicts).unwrap_or_default();
     if let Some(s) = hotkey.as_ref().and_then(Hotkey::with_shift) {
         replaced.extend(conflicts(&s).into_iter().map(|d| format!("{d} on {}", s.text)));
+    }
+    // Ask before taking a shortcut over: nothing is written until the caller
+    // confirms with --force.
+    if !replaced.is_empty() && !force {
+        let h = hotkey.as_ref().map(|h| h.text.as_str()).unwrap_or("");
+        println!("{h} (in use by: {})", replaced.join(", "));
+        eprintln!("autoclick: {h} is already used by {}; run again with --force to replace it", replaced.join(", "));
+        return ExitCode::from(EXIT_CONFLICT);
     }
     if let Err(e) = write_lua(hotkey.as_ref()) {
         eprintln!("autoclick: cannot write {}: {e}", lua_path().display());

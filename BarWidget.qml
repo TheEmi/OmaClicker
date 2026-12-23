@@ -46,7 +46,7 @@ BarWidget {
   }
 
   // ---- clicker state, from the daemon's state file -------------------------
-  // Never /tmp: the state file names the pid `autoclick stop` signals.
+  // Never /tmp: the clicker keeps its lock and state in a directory only you can use.
   readonly property string runtimeDir: Quickshell.env("XDG_RUNTIME_DIR") || ""
 
   Commons.WatchedFile { id: stateFile; path: root.runtimeDir !== "" ? root.runtimeDir + "/autoclick/state.json" : "" }
@@ -145,6 +145,9 @@ BarWidget {
   property string hotkey: ""
   property string hotkeyMessage: ""
   property bool hotkeyFailed: false
+  // A combo that's taken is only replaced after Enter a second time.
+  property string pendingHotkey: ""
+  function normalizeHotkey(c) { return String(c).toUpperCase().replace(/[\s+]+/g, "+") }
 
   Process {
     id: hotkeyReadProc
@@ -161,8 +164,11 @@ BarWidget {
   function setHotkey(combo) {
     if (hotkeyWriteProc.running) return
     root.hotkeyMessage = ""
-    hotkeyWriteProc.command = ["env", "-u", "MALLOC_CONF", "bash", "-lc", 'exec autoclick bind "$1"', "bash",
-      String(combo).trim() === "" ? "none" : String(combo).slice(0, 64)]
+    const c = String(combo).trim() === "" ? "none" : String(combo).slice(0, 64)
+    const confirmed = root.pendingHotkey !== "" && root.normalizeHotkey(c) === root.pendingHotkey
+    root.pendingHotkey = ""
+    hotkeyWriteProc.command = ["env", "-u", "MALLOC_CONF", "bash", "-lc", 'exec autoclick bind "$@"', "bash"]
+      .concat(confirmed ? ["--force", c] : [c])
     hotkeyWriteProc.running = true
   }
 
@@ -174,6 +180,12 @@ BarWidget {
       var out = hotkeyOut.text.trim().slice(0, 200)
       var err = hotkeyErr.text.trim().replace(/^autoclick: /, "").slice(0, 200)
       root.hotkeyFailed = exitCode !== 0
+      const taken = exitCode === 3 ? out.match(/^(.*) \(in use by: (.*)\)$/) : null
+      if (taken) {
+        root.pendingHotkey = root.normalizeHotkey(taken[1])
+        root.hotkeyMessage = strings.t("hotkey.conflict").arg(taken[1]).arg(taken[2])
+        return
+      }
       if (exitCode !== 0) {
         root.hotkeyMessage = strings.t("hotkey.error").arg(err)
         return

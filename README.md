@@ -33,7 +33,7 @@ You can also run that step yourself: `~/.config/omarchy/plugins/armable.autoclic
 
 Clicks land wherever your pointer is. The start delay (3 seconds by default) gives you time to move it into place.
 
-To change the hotkey, type a new combo in the card (for example `SUPER + F8`) and press Enter, or run `autoclick bind "SUPER + F8"`. The same combo with Shift added launches Autoclick. If the key was already bound, the card tells you what it replaced.
+To change the hotkey, type a new combo in the card (for example `SUPER + F8`) and press Enter, or run `autoclick bind "SUPER + F8"`. The same combo with Shift added launches Autoclick. If the combo is already used by another shortcut, the card says which one, and nothing changes until you press Enter again to replace it (`autoclick bind --force ...` from a terminal).
 
 From a terminal:
 
@@ -41,7 +41,7 @@ From a terminal:
 autoclick start -i 50 -b left -d 3000 -n 0   # interval ms, button, start delay ms, count (0 = until stopped)
 autoclick stop | toggle | status
 autoclick open | quit
-autoclick bind ["SUPER + ALT + C" | none | default]
+autoclick bind [--force] ["SUPER + ALT + C" | none | default]
 ```
 
 ## Update
@@ -58,7 +58,7 @@ Then click the dimmed icon and choose **Update** to rebuild the clicker.
 ~/.config/omarchy/plugins/armable.autoclick/uninstall.sh
 ```
 
-This removes the clicker, the hotkeys (and their line in `~/.config/hypr/hyprland.lua`), the launcher entry and icon, the udev rule if Autoclick added it, and then the plugin itself.
+This removes the clicker, the hotkeys (and their line in `~/.config/hypr/hyprland.lua`), the launcher entry and icon, the udev rule if Autoclick added it and nobody has changed it since, and then the plugin itself.
 
 ## How it fits together
 

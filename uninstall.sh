@@ -23,9 +23,19 @@ if [ -f "$hypr" ] && grep -q 'hypr.autoclick' "$hypr"; then
   hyprctl reload >/dev/null 2>&1 || true
 fi
 
-if [ -f /etc/udev/rules.d/60-autoclick-uinput.rules ]; then
-  echo "Removing the /dev/uinput udev rule (needs your password)…"
-  sudo rm -f /etc/udev/rules.d/60-autoclick-uinput.rules && sudo udevadm control --reload
+rule_file=/etc/udev/rules.d/60-autoclick-uinput.rules
+rule_marker='# Added by Autoclick (armable.autoclick); uninstall.sh removes it.'
+rule='KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"'
+# Ours only if it is exactly what Autoclick writes (or what older versions wrote).
+rule_is_ours() {
+  [ -f "$rule_file" ] && [ ! -L "$rule_file" ] &&
+    { [ "$(cat "$rule_file")" = "$rule_marker"$'\n'"$rule" ] || [ "$(cat "$rule_file")" = "$rule" ]; }
+}
+if rule_is_ours; then
+  echo "Removing Autoclick's /dev/uinput udev rule (needs your password)…"
+  sudo rm -f "$rule_file" && sudo udevadm control --reload
+elif [ -e "$rule_file" ] || [ -L "$rule_file" ]; then
+  echo "Leaving $rule_file alone: Autoclick didn't write it as it is now."
 fi
 
 if [ -d "$HOME/.config/omarchy/plugins/$id" ]; then

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "armable.autoclick",
   "name": "Autoclick",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "armable",
   "description": "Autoclicker with interval, button, delay and count, driven by the autoclick Rust daemon",
   "kinds": ["bar-widget"],
