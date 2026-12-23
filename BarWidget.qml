@@ -36,7 +36,7 @@ BarWidget {
 
   function saveSetting(name, value) {
     var entry = { id: root.moduleName }
-    for (var key in root.settings) if (key !== "id") entry[key] = root.settings[key]
+    for (const key in root.settings) if (key !== "id") entry[key] = root.settings[key]
     entry[name] = value
     root.settings = entry
     if (root.bar && root.bar.shell && typeof root.bar.shell.updateEntryInline === "function")
@@ -44,11 +44,12 @@ BarWidget {
   }
 
   // ---- clicker state, from the daemon's state file -------------------------
-  readonly property string runtimeDir: Quickshell.env("XDG_RUNTIME_DIR") || "/tmp"
+  // Never /tmp: the state file names the pid `autoclick stop` signals.
+  readonly property string runtimeDir: Quickshell.env("XDG_RUNTIME_DIR") || ""
 
-  WatchedFile { id: stateFile; path: root.runtimeDir + "/autoclick/state.json" }
+  Commons.WatchedFile { id: stateFile; path: root.runtimeDir !== "" ? root.runtimeDir + "/autoclick/state.json" : "" }
 
-  WatchedFile { id: appFile; path: root.runtimeDir + "/autoclick/app.json" }
+  Commons.WatchedFile { id: appFile; path: root.runtimeDir !== "" ? root.runtimeDir + "/autoclick/app.json" : "" }
   readonly property bool appOpen: {
     try { return JSON.parse(appFile.text || "{}").open === true } catch (e) { return false }
   }
@@ -56,7 +57,7 @@ BarWidget {
 
   readonly property var clicker: {
     try {
-      var o = JSON.parse(stateFile.text || "{}")
+      const o = JSON.parse(stateFile.text || "{}")
       return (o && typeof o === "object") ? o : ({})
     } catch (e) {
       return ({})
@@ -71,7 +72,7 @@ BarWidget {
   // `omarchy plugin add` (and `update`) only fetch this folder; the clicker is
   // built by install.sh, which the card's Finish install / Update button runs.
   readonly property string pluginDir: decodeURIComponent(Qt.resolvedUrl(".").toString().replace(/^file:\/\//, "")).replace(/\/$/, "")
-  WatchedFile { id: manifestFile; path: root.pluginDir + "/manifest.json" }
+  Commons.WatchedFile { id: manifestFile; path: root.pluginDir + "/manifest.json" }
   readonly property string manifestVersion: {
     try { return String(JSON.parse(manifestFile.text || "{}").version || "") } catch (e) { return "" }
   }
@@ -197,9 +198,9 @@ BarWidget {
   }
   Process { id: iconProc }
 
-  Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 
-  ShellIpc {
+  Commons.ShellIpc {
     target: "armable.autoclick"
     function toggle(): void { root.toggle() }
     function start(): void { if (!root.running && root.appOpen) root.startClicking() }

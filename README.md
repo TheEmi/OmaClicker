@@ -2,6 +2,12 @@
 
 An autoclicker for [Omarchy](https://omarchy.org) that lives in the bar while you use it. Launch it from the app launcher and its icon appears on the bar; quit it and it's gone. The clicking is done by a small Rust program that acts as a virtual mouse through `/dev/uinput`, so it works on Wayland without ydotool or root.
 
+## Dependencies
+
+- **Omarchy 4.6 or newer** (Hyprland and the Omarchy shell)
+- **Rust (`cargo`)** to build the clicker. Finish install runs `omarchy pkg add rust` if it's missing.
+- **Write access to `/dev/uinput`** for your user. You already have it if Steam is installed; otherwise Finish install adds a udev rule for it (see the note at the end).
+
 ## Install
 
 ```bash
@@ -66,3 +72,7 @@ This removes the clicker, the hotkeys (and their line in `~/.config/hypr/hyprlan
 Only one clicker runs at a time. While it runs it holds a lock and writes its state to `$XDG_RUNTIME_DIR/autoclick/state.json`, which the widget watches.
 
 **About `/dev/uinput` access:** a user who can write to it can create virtual input devices, which means any program running as that user could type or click. That's what an autoclicker needs. Steam grants the same access for controller support.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

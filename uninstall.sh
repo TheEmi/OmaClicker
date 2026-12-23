@@ -10,7 +10,8 @@ rm -f "$HOME/.local/bin/autoclick" \
   "$HOME/.local/share/applications/autoclick.desktop" \
   "$HOME/.local/share/icons/hicolor/scalable/apps/autoclick.svg" \
   "$HOME/.config/omarchy/hooks/theme-set.d/50-autoclick-icon"
-rm -rf "${XDG_RUNTIME_DIR:-/tmp}/autoclick" "${XDG_CACHE_HOME:-$HOME/.cache}/autoclick"
+[ -n "${XDG_RUNTIME_DIR:-}" ] && rm -rf "$XDG_RUNTIME_DIR/autoclick"
+rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/autoclick"
 update-desktop-database -q "$HOME/.local/share/applications" 2>/dev/null || true
 
 # The two lines install.sh appended to hyprland.lua.

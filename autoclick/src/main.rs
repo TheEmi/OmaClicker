@@ -105,10 +105,13 @@ impl Config {
 // ---------------------------------------------------------------- state ----
 
 fn runtime_dir() -> PathBuf {
-    let base = std::env::var_os("XDG_RUNTIME_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(format!("/tmp/autoclick-{}", unsafe { libc::getuid() })));
-    let dir = base.join("autoclick");
+    // Never a /tmp fallback: the state file names the pid `stop` signals, and a
+    // shared directory would let another user plant one.
+    let Some(base) = std::env::var_os("XDG_RUNTIME_DIR").filter(|v| !v.is_empty()) else {
+        eprintln!("autoclick: XDG_RUNTIME_DIR is not set; run it from your desktop session");
+        std::process::exit(1);
+    };
+    let dir = PathBuf::from(base).join("autoclick");
     let _ = fs::create_dir_all(&dir);
     dir
 }
