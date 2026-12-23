@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -220,9 +222,12 @@ BarWidget {
     id: button
     anchors.fill: parent
     bar: root.bar
-    text: root.running && root.phase === "clicking" && !root.vertical
-      ? "󰳽 " + Commons.I18n.formatNumber(root.clicks)
-      : "󰳽"
+    // Horizontal bars: one line, icon and count. Vertical (left/right) bars:
+    // the same as stacked lines, drawn by the Column below, as the clock does.
+    text: root.vertical ? "" : root.labelLines.join(" ")
+    labelVisible: !root.vertical
+    hasVisualContent: true
+    fixedHeight: root.vertical ? root.labelLines.length * Style.bar.iconSlot : -1
     active: root.running
     dimmed: root.needsSetup && !root.running
     tooltipText: root.needsSetup ? strings.t("tooltip.setup")
@@ -231,6 +236,44 @@ BarWidget {
       if (mouseButton === Qt.RightButton && !root.needsSetup) root.toggle()
       else root.popupOpen = !root.popupOpen
     }
+
+    Column {
+      visible: root.vertical
+      anchors.fill: parent
+
+      Repeater {
+        model: root.labelLines
+
+        OpticalGlyph {
+          required property string modelData
+          required property int index
+          width: button.width
+          height: Style.bar.iconSlot
+          text: modelData
+          fontFamily: button.fontFamily
+          fontSize: index === 0 ? button.fontSize : root.verticalCountSize
+          color: button.active ? button.activeColor : button.foreground
+          opacity: button.dimmed ? 0.45 : 1
+        }
+      }
+    }
+  }
+
+  // ---- bar label ----------------------------------------------------------
+  readonly property string glyph: "󰳽"
+  readonly property bool showsCount: root.running && root.phase === "clicking"
+  // Full count on a horizontal bar; at most four characters on a vertical one.
+  readonly property var labelLines: !showsCount ? [glyph]
+    : [glyph, root.vertical ? compactCount(root.clicks) : Commons.I18n.formatNumber(root.clicks)]
+  // On a vertical bar the count shares the bar's width with its padding, so it
+  // shrinks to fit narrow bars instead of overflowing them.
+  readonly property real verticalCountSize: Math.min(button.fontSize, Math.max(6, (root.barSize - Style.space(6)) / 2.3))
+
+  function compactCount(n) {
+    if (n < 1000) return Commons.I18n.formatNumber(n)
+    if (n < 10000) return Commons.I18n.formatNumber(Math.floor(n / 100) / 10, 1) + "k"
+    if (n < 1000000) return Commons.I18n.formatNumber(Math.floor(n / 1000)) + "k"
+    return Commons.I18n.formatNumber(Math.floor(n / 1000000)) + "M"
   }
 
   component Label: Text {

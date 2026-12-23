@@ -1,5 +1,7 @@
 # Autoclick
 
+![Autoclick on the bar, with its settings card](preview.png)
+
 An autoclicker for [Omarchy](https://omarchy.org) that lives in the bar while you use it. Launch it from the app launcher and its icon appears on the bar; quit it and it's gone. The clicking is done by a small Rust program that acts as a virtual mouse through `/dev/uinput`, so it works on Wayland without ydotool or root.
 
 ## Dependencies
