@@ -5,7 +5,7 @@ An autoclicker for [Omarchy](https://omarchy.org) that lives in the bar while yo
 ## Install
 
 ```bash
-omarchy plugin add https://github.com/<you>/omarchy-autoclick --enable
+omarchy plugin add https://github.com/TheEmi/OmaClicker.git --enable
 ```
 
 The Autoclick icon then shows dimmed on the bar. Click it and choose **Finish install**. That opens a terminal that:
